@@ -112,8 +112,9 @@ const links=()=>Object.fromEntries((site.advent_author_links??LINKS_DEFAULT).spl
   .map(([n,...u])=>[n.trim().toLowerCase(),u.join('=').trim()]).filter(([n,u])=>n&&/^https?:\/\//.test(u)));
 const byLink=i=>{const n=i.author||i.auto,u=n&&links()[n.trim().toLowerCase()];if(!u)return esc(by(i));
   const[a,b]=txt(i.kind==='story'?'advent_by':'advent_by_'+i.kind).split('{name}');return esc(a)+`<a href="${esc(u)}" target="_blank" rel="noopener">${esc(n.trim())}</a>`+esc(b??'')};
-// pictures are blurred in the overview, so people click them to see them clearly
-const card=i=>`<button class="card${i.kind==='image'?' blur':''}" data-item="${i.id}">${i.thumb?`<img src="${esc(i.thumb)}" alt="">`:`<span class="noimg">${KIND[i.kind]}</span>`}<span>${esc(i.title||KIND[i.kind])}</span>${i.summary?`<span class="summary">${esc(i.summary)}</span>`:''}${by(i)?`<span class="note">${esc(by(i))}</span>`:''}</button>`;
+// pictures are blurred in the overview, so people click them to see them clearly. A card is a div, not a button,
+// so the linked author name inside it can be clicked on its own.
+const card=i=>`<div role="button" tabindex="0" class="card${i.kind==='image'?' blur':''}" data-item="${i.id}">${i.thumb?`<img src="${esc(i.thumb)}" alt="">`:`<span class="noimg">${KIND[i.kind]}</span>`}<span>${esc(i.title||KIND[i.kind])}</span>${i.summary?`<span class="summary">${esc(i.summary)}</span>`:''}${by(i)?`<span class="note">${byLink(i)}</span>`:''}</div>`;
 
 async function draw(){
   const c=$('#cal');document.body.classList.toggle('indoor',!!door&&!item);
@@ -183,7 +184,8 @@ async function renderTools(){
 $('#gate').onsubmit=async e=>{e.preventDefault();
   const{error}=await siteC.auth.signInWithPassword({email:SHARED,password:$('#sitepw').value});
   if(error)return alert('Falsches Passwort.');$('#sitepw').value='';render().catch(x=>alert(x.message))};
-$('#cal').onclick=e=>{const b=e.target.closest('[data-door],[data-item],[data-home],[data-up],[data-del]');if(!b)return;const d=b.dataset;
+$('#cal').onkeydown=e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches('div[data-item]')){e.preventDefault();e.target.click()}};
+$('#cal').onclick=e=>{if(e.target.closest('a'))return;const b=e.target.closest('[data-door],[data-item],[data-home],[data-up],[data-del]');if(!b)return;const d=b.dataset;
   if(d.del){const i=items.find(x=>x.id===d.del);
     if(confirm('Diesen Inhalt aus dem Kalender löschen? Das lässt sich nicht rückgängig machen. Die ursprüngliche Geschichte im Kreis bleibt erhalten.'))act(async()=>{await q(sb.from('advent_items').delete().eq('id',i.id));if(i.file)await bucket().remove([i.file])});
     return}
