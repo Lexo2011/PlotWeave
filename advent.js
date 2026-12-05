@@ -106,7 +106,8 @@ async function render(){
 
 // the author line: what the admin typed, else (stories) the author name of whoever wrote the first paragraph; its wording depends on the kind
 const by=i=>{const n=i.author||i.auto;return n?txt(i.kind==='story'?'advent_by':'advent_by_'+i.kind).replace('{name}',n):''};
-const card=i=>`<button class="card" data-item="${i.id}">${i.thumb?`<img src="${esc(i.thumb)}" alt="">`:`<span class="noimg">${KIND[i.kind]}</span>`}<span>${esc(i.title||KIND[i.kind])}</span>${i.summary?`<span class="summary">${esc(i.summary)}</span>`:''}${by(i)?`<span class="note">${esc(by(i))}</span>`:''}</button>`;
+// pictures are blurred in the overview, so people click them to see them clearly
+const card=i=>`<button class="card${i.kind==='image'?' blur':''}" data-item="${i.id}">${i.thumb?`<img src="${esc(i.thumb)}" alt="">`:`<span class="noimg">${KIND[i.kind]}</span>`}<span>${esc(i.title||KIND[i.kind])}</span>${i.summary?`<span class="summary">${esc(i.summary)}</span>`:''}${by(i)?`<span class="note">${esc(by(i))}</span>`:''}</button>`;
 
 async function draw(){
   const c=$('#cal');document.body.classList.toggle('indoor',!!door&&!item);
