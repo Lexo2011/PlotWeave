@@ -106,6 +106,12 @@ async function render(){
 
 // the author line: what the admin typed, else (stories) the author name of whoever wrote the first paragraph; its wording depends on the kind
 const by=i=>{const n=i.author||i.auto;return n?txt(i.kind==='story'?'advent_by':'advent_by_'+i.kind).replace('{name}',n):''};
+// Names that link to a page about the person (calendar settings, one line per name: "Name = Adresse"), shown in the author line of an opened item.
+const LINKS_DEFAULT='Charlotte Sandie = https://westerwiki.de/index.php?title=Charlotte_Sandie';
+const links=()=>Object.fromEntries((site.advent_author_links??LINKS_DEFAULT).split('\n').map(l=>l.split('=')).filter(p=>p.length>1)
+  .map(([n,...u])=>[n.trim().toLowerCase(),u.join('=').trim()]).filter(([n,u])=>n&&/^https?:\/\//.test(u)));
+const byLink=i=>{const n=i.author||i.auto,u=n&&links()[n.trim().toLowerCase()];if(!u)return esc(by(i));
+  const[a,b]=txt(i.kind==='story'?'advent_by':'advent_by_'+i.kind).split('{name}');return esc(a)+`<a href="${esc(u)}" target="_blank" rel="noopener">${esc(n.trim())}</a>`+esc(b??'')};
 // pictures are blurred in the overview, so people click them to see them clearly
 const card=i=>`<button class="card${i.kind==='image'?' blur':''}" data-item="${i.id}">${i.thumb?`<img src="${esc(i.thumb)}" alt="">`:`<span class="noimg">${KIND[i.kind]}</span>`}<span>${esc(i.title||KIND[i.kind])}</span>${i.summary?`<span class="summary">${esc(i.summary)}</span>`:''}${by(i)?`<span class="note">${esc(by(i))}</span>`:''}</button>`;
 
@@ -124,7 +130,7 @@ async function draw(){
     if(i.file){const{data,error}=await bucket().createSignedUrl(i.file,3600);if(error)throw error;
       media=i.kind==='video'?`<video class="cover fit" controls playsinline preload="metadata"${i.thumb?` poster="${esc(i.thumb)}"`:''} src="${esc(data.signedUrl)}"></video>`:`<img class="cover fit" src="${esc(data.signedUrl)}" alt="">`}
     else if(i.thumb)media=`<img class="cover" src="${esc(i.thumb)}" alt="">`;
-    c.innerHTML=`<button class="back" data-up>${BACK}${esc(txt('advent_back_door'))}</button><h2>${esc(i.title||KIND[i.kind])}</h2>`+(by(i)?`<p class="note">${esc(by(i))}</p>`:'')
+    c.innerHTML=`<button class="back" data-up>${BACK}${esc(txt('advent_back_door'))}</button><h2>${esc(i.title||KIND[i.kind])}</h2>`+(by(i)?`<p class="note">${byLink(i)}</p>`:'')
       +media+(i.body&&i.body.trim()?`<div class="reading">${i.body.split(/\n\s*\n/).filter(p=>p.trim()).map(p=>`<p class="desc">${esc(p.trim())}</p>`).join('')}</div>`:'')+'<section id="comments"></section>';
     // the frame needs the picture's own proportions to sit tight around it (see .cover.fit)
     const m=$('.cover.fit'),ratio=()=>{const w=m.naturalWidth||m.videoWidth,h=m.naturalHeight||m.videoHeight;if(w&&h)m.style.setProperty('--r',w/h)};
@@ -165,6 +171,7 @@ async function renderTools(){
   items.forEach(i=>i.pos=(it.find(x=>x.id===i.id)||{}).pos);
   const over=it.filter(x=>x.door>cal.days).length;
   $('#cfg').innerHTML=`<label>Erster Tag (Türchen 1)<input name="start" type="date" required value="${esc(site.advent_start||'')}"></label><label>Anzahl der Türchen (eines pro Tag)<input name="days" type="number" min="1" max="100" required value="${esc(site.advent_days||'')}"></label><label class="check"><input name="countdown" type="checkbox"${site.advent_countdown==='0'?'':' checked'}> Türchen zählen herunter (am ersten Tag die höchste Zahl, am letzten die 1)</label>`
+    +`<label>Namen mit Link zu einer Seite über die Person (eine Zeile pro Name: Name = Adresse)<textarea name="links" rows="3">${esc(site.advent_author_links??LINKS_DEFAULT)}</textarea></label>`
     +(cal.start&&cal.days?`<p class="note">Der Kalender läuft vom ${dm(1,{dateStyle:'long'})} bis zum ${dm(cal.days,{dateStyle:'long'})}. Jedes Türchen öffnet sich um 0 Uhr deutscher Zeit und bleibt danach offen. Inhalte und Türchenbilder gehören zu ihrem Tag, auch wenn sich die Zahlen ändern.${over?` ${over} Inhalte liegen in Türchen über dieser Anzahl; sie bleiben gespeichert, sind aber nicht zu sehen.`:''}</p>`:'')
     +'<h4>Texte</h4>'+TEXTS.map(([k,l,d])=>`<label>${l}<input name="${k}" value="${esc(site[k]||'')}" placeholder="${esc(d)}"></label>`).join('')
     +'<p class="note">Ein leeres Textfeld verwendet den grau angezeigten Text.</p><button>Kalendereinstellungen speichern</button>';
@@ -245,7 +252,7 @@ $('#cal').addEventListener('submit',e=>{e.preventDefault();const f=e.target,el=f
     if(file){up.file=await upload(file,i.kind);if(!t&&i.kind==='image')up.thumb=await shrink(file,640)}
     await q(sb.from('advent_items').update(up).eq('id',id));
     if(file&&i.file)await bucket().remove([i.file])})});
-$('#cfg').onsubmit=e=>{e.preventDefault();const v=Object.fromEntries(new FormData(e.target)),set=[{key:'advent_start',value:v.start},{key:'advent_days',value:String(+v.days)},{key:'advent_countdown',value:'countdown' in v?'1':'0'}],del=[];
+$('#cfg').onsubmit=e=>{e.preventDefault();const v=Object.fromEntries(new FormData(e.target)),set=[{key:'advent_start',value:v.start},{key:'advent_days',value:String(+v.days)},{key:'advent_countdown',value:'countdown' in v?'1':'0'},{key:'advent_author_links',value:v.links.trim()}],del=[];
   TEXTS.forEach(([k])=>{const t=v[k].trim();t?set.push({key:k,value:t}):del.push(k)});
   act(async()=>{await q(sb.from('settings').upsert(set));if(del.length)await q(sb.from('settings').delete().in('key',del));await loadSite()})};
 $('#authors').onsubmit=e=>{e.preventDefault();const set=[],del=[];
